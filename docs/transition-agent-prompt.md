@@ -1,0 +1,1 @@
+Install the HyperFrames catalog item "transitions-cover" (Cover Transitions) into my project with `npx hyperframes add transitions-cover`, mount it at the point of my composition where it should play, and verify with `npx hyperframes check`. Keep the default variables unless I say otherwise.

@@ -1,0 +1,22 @@
+[
+  {
+    "name": "01_sambutan-bupati-halbar",
+    "file": "SAMBUTAN BUPATI HALBAR - JAMES UANG",
+    "vars": {
+      "headline": "Selamat Datang dan\nTerima Kasih",
+      "name": "James Uang, S.Pd., MM",
+      "photo": "assets/photo/james-uang.png",
+      "badgeTop": 641
+    }
+  },
+  {
+    "name": "02_sambutan-gubernur-malut",
+    "file": "SAMBUTAN GUBERNUR - SHERLY TJOANDA",
+    "vars": {
+      "headline": "Sambutan Gubernur\nMaluku Utara",
+      "name": "Sherly Tjoanda, S.E., B.B.A.",
+      "photo": "assets/photo/sherly-tjoanda.png",
+      "badgeTop": 651
+    }
+  }
+]

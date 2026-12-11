@@ -1,0 +1,135 @@
+# Renders the Natal Halbar LED bumpers (2048x768, 24 fps, 60 s loops) in a GitHub Actions matrix:
+# one runner per row of bumper-*/rows.json, each MP4 kept as a GitHub Actions artifact named after
+# the row's "file" (e.g. "KV LOOP"). A new artifact replaces the older ones of the same name.
+#
+# push to main      renders only the rows the push affects (tools/ci-rows.mjs push); put
+#                   [render all] or [render none] in the commit message to override.
+# workflow_dispatch  renders the rows picked by "rows": all | bumper-acara/* | 07_ramah-tamah,
+#                   bumper-pejabat/02_sambutan-gubernur-malut (comma-separated).
+name: Render bumpers
+on:
+  push:
+    branches: [main]
+    paths:
+      - "bumper-*/**"
+      - "tools/**"
+      - ".github/workflows/render.yml"
+  workflow_dispatch:
+    inputs:
+      rows:
+        description: "Rows to render: all, <project>/*, or row names (comma-separated)"
+        required: true
+        default: "all"
+permissions:
+  contents: read
+concurrency:
+  group: render-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  HYPERFRAMES_VERSION: "0.10.33"
+  HYPERFRAMES_NO_TELEMETRY: "1"
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      items: ${{ steps.plan.outputs.items }}
+      count: ${{ steps.plan.outputs.count }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate rows
+        run: node tools/ci-rows.mjs check
+      - id: plan
+        name: Plan render rows
+        env:
+          EVENT: ${{ github.event_name }}
+          SELECTOR: ${{ github.event.inputs.rows }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            node tools/ci-rows.mjs matrix "$SELECTOR"
+          else
+            node tools/ci-rows.mjs push "$BEFORE" "$AFTER"
+          fi
+
+  render:
+    needs: prepare
+    if: needs.prepare.outputs.count != '0'
+    name: ${{ matrix.item.file }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: write # delete the older artifacts of the same name
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        item: ${{ fromJSON(needs.prepare.outputs.items) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install FFmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: Prepare Chrome for HyperFrames
+        run: npx --yes hyperframes@$HYPERFRAMES_VERSION browser ensure
+      - name: Copy shared assets into the project
+        run: node tools/sync-shared.mjs
+      - name: Check composition
+        working-directory: ${{ matrix.item.project }}
+        run: |
+          npx --yes hyperframes@$HYPERFRAMES_VERSION lint
+          npx --yes hyperframes@$HYPERFRAMES_VERSION check --json > "$RUNNER_TEMP/check.json" || { cat "$RUNNER_TEMP/check.json"; exit 1; }
+      - name: Render
+        working-directory: ${{ matrix.item.project }}
+        env:
+          PROJECT: ${{ matrix.item.project }}
+          NAME: ${{ matrix.item.name }}
+          FILE: ${{ matrix.item.file }}
+          FPS: ${{ matrix.item.fps }}
+        run: |
+          mkdir -p out
+          node ../tools/ci-rows.mjs vars "$PROJECT" "$NAME" "$RUNNER_TEMP/vars.json"
+          npx --yes hyperframes@$HYPERFRAMES_VERSION render \
+            --format mp4 \
+            --quality delivery \
+            --fps "$FPS" \
+            --variables-file "$RUNNER_TEMP/vars.json" \
+            --strict \
+            --strict-variables \
+            --output "out/$FILE.mp4"
+      - name: Verify output (size, fps, duration against the composition root)
+        env:
+          PROJECT: ${{ matrix.item.project }}
+          FILE: ${{ matrix.item.file }}
+        run: |
+          test -s "$PROJECT/out/$FILE.mp4"
+          node tools/ci-rows.mjs verify "$PROJECT" "$PROJECT/out/$FILE.mp4"
+      - id: upload
+        name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.item.file }}
+          path: ${{ matrix.item.project }}/out/${{ matrix.item.file }}.mp4
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+      - name: Delete older artifacts with the same name
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ matrix.item.file }}
+          KEEP: ${{ steps.upload.outputs.artifact-id }}
+        run: |
+          ids=$(gh api --paginate -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" -f name="$NAME" -f per_page=100 \
+            --jq ".artifacts[] | select(.id != $KEEP) | .id")
+          for id in $ids; do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" && echo "deleted older artifact $id"
+          done
+          echo "kept artifact $KEEP ($NAME)"

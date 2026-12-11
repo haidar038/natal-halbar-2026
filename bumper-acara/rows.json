@@ -1,0 +1,27 @@
+[
+  {
+    "name": "03_laporan-ketua-panitia",
+    "file": "LAPORAN KETUA PANITIA",
+    "vars": { "headline": "Laporan Ketua Panitia" }
+  },
+  {
+    "name": "04_penyerahan-diakona-ibu-janda",
+    "file": "PENYERAHAN DIAKONA IBU JANDA",
+    "vars": { "headline": "Penyerahan Diakona Ibu Janda" }
+  },
+  {
+    "name": "05_penyerahan-bantuan-keyboard",
+    "file": "PENYERAHAN BANTUAN KEYBOARD",
+    "vars": { "headline": "Penyerahan Bantuan Keyboard" }
+  },
+  {
+    "name": "06_gerakan-paket-murah",
+    "file": "GERAKAN PAKET MURAH",
+    "vars": { "headline": "Gerakan Paket Murah" }
+  },
+  {
+    "name": "07_ramah-tamah",
+    "file": "RAMAH TAMAH",
+    "vars": { "headline": "Ramah Tamah" }
+  }
+]

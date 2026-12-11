@@ -1,0 +1,27 @@
+# Secrets
+.env
+.env.*
+
+# Agent tooling and local caches
+.kiro/
+.agents/
+.claude/
+skills-lock.json
+.media/
+.thumbnails/
+node_modules/
+**/.hyperframes/
+
+# Raw source assets (originals, zips). The prepared library lives in bumper-kv/assets.
+/assets/
+
+# Copies made by tools/sync-shared.mjs from bumper-kv (CI runs the sync)
+bumper-acara/assets/
+bumper-pejabat/assets/
+bumper-acara/compositions/wipe.html
+bumper-pejabat/compositions/wipe.html
+
+# Local outputs
+**/renders/
+**/out/
+**/_variant-*.html
