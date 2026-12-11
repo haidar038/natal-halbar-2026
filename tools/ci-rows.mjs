@@ -56,9 +56,19 @@ function rootInfo(project) {
     fps: Number(attr("data-fps") || 30),
   };
   if (!info.width || !info.height || !info.duration) die(`${project}/index.html: #root needs data-width, data-height, data-duration`);
-  const decl = html.match(/<html[^>]*\bdata-composition-variables='([^']*)'/);
-  info.variables = decl ? readJson(`${project}/index.html data-composition-variables`, decl[1]) : [];
+  const decl = findDecl(html);
+  info.variables = decl ? readJson(`${project}/index.html data-composition-variables`, decl.json) : [];
   return info;
+}
+
+// The <html> data-composition-variables attribute, in either quoting: '[{"id":..}]' as hand-written,
+// or "[{&quot;id&quot;:..}]" as the HyperFrames editor re-saves it.
+const ENTITIES = { "&quot;": '"', "&#39;": "'", "&apos;": "'", "&lt;": "<", "&gt;": ">", "&amp;": "&" };
+function findDecl(html) {
+  const m = html.match(/(<html[^>]*?\bdata-composition-variables=)(?:'([^']*)'|"([^"]*)")/);
+  if (!m) return null;
+  const raw = m[2] ?? m[3];
+  return { match: m[0], prefix: m[1], json: raw.replace(/&(quot|#39|apos|lt|gt|amp);/g, (e) => ENTITIES[e]) };
 }
 
 function loadRows(project, text) {
@@ -226,12 +236,12 @@ function variant(project, name) {
   const row = findRow(project, name);
   const file = path.join(repo, project, "index.html");
   const html = fs.readFileSync(file, "utf8");
-  const m = html.match(/(<html[^>]*\bdata-composition-variables=')([^']*)(')/);
+  const m = findDecl(html);
   if (!m) die(`${project}/index.html declares no variables`);
-  const decl = JSON.parse(m[2]).map((v) => (v.id in row.vars ? { ...v, default: row.vars[v.id] } : v));
-  const json = JSON.stringify(decl).replace(/'/g, "&#39;");
+  const decl = JSON.parse(m.json).map((v) => (v.id in row.vars ? { ...v, default: row.vars[v.id] } : v));
+  const json = JSON.stringify(decl).replace(/&/g, "&amp;").replace(/'/g, "&#39;");
   const out = path.join(repo, project, `_variant-${name}.html`);
-  let result = html.replace(m[0], m[1] + json + m[3]);
+  let result = html.replace(m.match, () => `${m.prefix}'${json}'`);
   // Snapshots don't apply a changed default to data-var-src, so write the row's media path into src too.
   for (const [id, value] of Object.entries(row.vars)) {
     if (typeof value !== "string") continue;
