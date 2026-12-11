@@ -144,8 +144,14 @@ function affected(before, after) {
   if (!before || /^0+$/.test(before) || !gitOk(["cat-file", "-e", `${before}^{commit}`])) return { reason: "no usable base commit", rows };
 
   const changed = git(["diff", "--name-only", before, after]).split("\n").filter(Boolean);
+  // Files that change every render. Local helpers (tools/snap.ps1, tools/check.ps1) and docs do not.
+  const RENDER_TOOLS = ["tools/ci-rows.mjs", "tools/sync-shared.mjs", ".github/workflows/render.yml"];
   const global = changed.filter(
-    (f) => f.startsWith("tools/") || f === ".github/workflows/render.yml" || f.startsWith(`${LIBRARY}/assets/`) || f === `${LIBRARY}/compositions/wipe.html`,
+    (f) =>
+      RENDER_TOOLS.includes(f) ||
+      f.startsWith(".github/actions/") ||
+      f.startsWith(`${LIBRARY}/assets/`) ||
+      f === `${LIBRARY}/compositions/wipe.html`,
   );
   if (global.length) return { reason: `shared files changed: ${global.slice(0, 5).join(", ")}`, rows };
 

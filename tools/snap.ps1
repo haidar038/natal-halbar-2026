@@ -1,5 +1,5 @@
 # Local helper: snapshot a project (or one row variant) at given times.
-#   powershell -File tools/snap.ps1 -Project bumper-acara [-Row 04_penyerahan-diakona-ibu-janda] -At 4,11 -Out <dir>
+#   powershell -File tools/snap.ps1 -Project bumper-acara [-Row 04_penyerahan-diakonia-ibu-janda] -At 4,11 -Out <dir>
 param(
   [Parameter(Mandatory = $true)][string]$Project,
   [string]$Row = '',
@@ -17,7 +17,9 @@ try {
     $target = "_variant-$Row.html"
   }
   foreach ($t in $At.Split(',')) {
-    node $cli --cli-version 0.10.33 snapshot $target --at $t --no-end --keep -o $Out 2>&1 | Out-Null
+    # Through cmd: PowerShell 5.1 with ErrorActionPreference=Stop aborts on the CLI's stderr progress lines.
+    cmd /c "node `"$cli`" --cli-version 0.10.33 snapshot `"$target`" --at $t --no-end --keep -o `"$Out`" > nul 2>&1"
+    if ($LASTEXITCODE -ne 0) { throw "snapshot at ${t}s failed (exit $LASTEXITCODE)" }
   }
   Get-ChildItem $Out | Select-Object Name, Length | Out-String
 } finally {

@@ -1,0 +1,46 @@
+# Puts a static FFmpeg + FFprobe (BtbN build, GitHub release CDN) on PATH from the Actions cache.
+# Replaces `apt-get install ffmpeg`, whose mirror speed varied from 17 s to 10 min per runner.
+# warm-only: "true" fills the cache when it is empty and does not touch PATH (used by `prepare`,
+# so the matrix jobs all restore one cached copy instead of each downloading it).
+name: Setup FFmpeg (static, cached)
+inputs:
+  warm-only:
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - id: restore
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ runner.tool_cache }}/ffmpeg-static
+        key: ffmpeg-btbn-n8.1-linux64-gpl-v1
+        lookup-only: ${{ inputs.warm-only }}
+    - if: steps.restore.outputs.cache-hit != 'true'
+      name: Download static FFmpeg
+      shell: bash
+      env:
+        URL: https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-linux64-gpl-8.1.tar.xz
+        DEST: ${{ runner.tool_cache }}/ffmpeg-static
+      run: |
+        mkdir -p "$DEST" "$RUNNER_TEMP/ffmpeg-x"
+        curl -fsSL --retry 5 --retry-delay 5 --max-time 300 -o "$RUNNER_TEMP/ffmpeg.tar.xz" "$URL"
+        tar -xJf "$RUNNER_TEMP/ffmpeg.tar.xz" -C "$RUNNER_TEMP/ffmpeg-x"
+        for b in ffmpeg ffprobe; do
+          src=$(find "$RUNNER_TEMP/ffmpeg-x" -type f -name "$b" -path '*/bin/*' | head -n 1)
+          test -n "$src" || { echo "::error::$b not found in $URL"; exit 1; }
+          install -m 755 "$src" "$DEST/$b"
+        done
+        rm -rf "$RUNNER_TEMP/ffmpeg-x" "$RUNNER_TEMP/ffmpeg.tar.xz"
+        "$DEST/ffmpeg" -hide_banner -version | head -n 1
+    - if: steps.restore.outputs.cache-hit != 'true' && inputs.warm-only == 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ runner.tool_cache }}/ffmpeg-static
+        key: ffmpeg-btbn-n8.1-linux64-gpl-v1
+    - if: inputs.warm-only != 'true'
+      name: Add FFmpeg to PATH
+      shell: bash
+      run: |
+        echo "${{ runner.tool_cache }}/ffmpeg-static" >> "$GITHUB_PATH"
+        "${{ runner.tool_cache }}/ffmpeg-static/ffmpeg" -hide_banner -version | head -n 1
+        "${{ runner.tool_cache }}/ffmpeg-static/ffprobe" -hide_banner -version | head -n 1
