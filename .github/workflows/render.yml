@@ -8,6 +8,8 @@
 #                   bumper-pejabat/02_sambutan-gubernur-malut (comma-separated).
 # bundle            after every run that renders (and every manual run, "none" included), packs the
 #                   newest MP4 of every row into one artifact, "SEMUA BUMPER NATAL HALBAR 2026".
+#                   Skip it with [no bundle] in the commit message, or bundle: false on a manual run.
+# Row artifacts are the bare MP4 (archive: false), named "<file>.mp4"; only the bundle is a zip.
 name: Render bumpers
 on:
   push:
@@ -22,6 +24,10 @@ on:
         description: "Rows to render: all, none (only rebuild the bundle), <project>/*, or row names (comma-separated)"
         required: true
         default: "all"
+      bundle:
+        description: "Also rebuild the all-in-one bundle"
+        type: boolean
+        default: true
 permissions:
   contents: read
 concurrency:
@@ -118,33 +124,40 @@ jobs:
         run: |
           test -s "$PROJECT/out/$FILE.mp4"
           node tools/ci-rows.mjs verify "$PROJECT" "$PROJECT/out/$FILE.mp4"
+      # archive: false uploads the MP4 itself (no zip); the artifact is named after the file, "<file>.mp4".
       - id: upload
         name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.item.file }}
           path: ${{ matrix.item.project }}/out/${{ matrix.item.file }}.mp4
+          archive: false
           if-no-files-found: error
           retention-days: 14
-          compression-level: 0
       - name: Delete older artifacts with the same name
         env:
           GH_TOKEN: ${{ github.token }}
           NAME: ${{ matrix.item.file }}
           KEEP: ${{ steps.upload.outputs.artifact-id }}
         run: |
-          ids=$(gh api --paginate -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" -f name="$NAME" -f per_page=100 \
-            --jq ".artifacts[] | select(.id != $KEEP) | .id")
-          for id in $ids; do
-            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" && echo "deleted older artifact $id"
+          # "<file>.mp4" (unzipped uploads) and "<file>" (older zipped uploads)
+          for n in "$NAME.mp4" "$NAME"; do
+            ids=$(gh api --paginate -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" -f name="$n" -f per_page=100 \
+              --jq ".artifacts[] | select(.id != $KEEP) | .id")
+            for id in $ids; do
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" && echo "deleted older artifact $id ($n)"
+            done
           done
-          echo "kept artifact $KEEP ($NAME)"
+          echo "kept artifact $KEEP ($NAME.mp4)"
 
   # One download for everything: the newest artifact of every current row (rendered in this run or
   # an earlier one) goes into a single artifact. Rows no longer in any rows.json are left out.
   bundle:
     needs: [prepare, render]
-    if: ${{ !cancelled() && (needs.prepare.outputs.count != '0' || github.event_name == 'workflow_dispatch') }}
+    if: >-
+      ${{ !cancelled()
+        && (github.event_name == 'workflow_dispatch' && github.event.inputs.bundle != 'false'
+          || github.event_name == 'push' && needs.prepare.outputs.count != '0'
+             && !contains(github.event.head_commit.message, '[no bundle]')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -172,8 +185,10 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           while IFS= read -r NAME; do
             [ -n "$NAME" ] || continue
-            art=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" -f name="$NAME" -f per_page=100 \
-              --jq '[.artifacts[] | select(.expired | not)] | sort_by(.created_at) | last // empty | "\(.id) \(.workflow_run.id) \(.created_at)"')
+            # newest of "<file>.mp4" (unzipped uploads) and "<file>" (older zipped uploads)
+            art=$( { gh api -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" -f name="$NAME.mp4" -f per_page=100 --jq '.artifacts[]';
+                     gh api -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" -f name="$NAME" -f per_page=100 --jq '.artifacts[]'; } \
+              | jq -rs '[.[] | select(.expired | not)] | sort_by(.created_at) | last // empty | "\(.id) \(.workflow_run.id) \(.created_at)"')
             if [ -z "$art" ]; then
               echo "::warning::no artifact for \"$NAME\" (never rendered, failed or expired)"
               echo "| $NAME.mp4 | **missing** | |" >> "$GITHUB_STEP_SUMMARY"
@@ -183,9 +198,13 @@ jobs:
             fi
             read -r id run created <<< "$art"
             curl -sSfL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-              -o "$RUNNER_TEMP/a.zip" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip"
-            unzip -o -q "$RUNNER_TEMP/a.zip" -d bundle
-            rm -f "$RUNNER_TEMP/a.zip"
+              -o "$RUNNER_TEMP/a.bin" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip"
+            if [ "$(head -c 2 "$RUNNER_TEMP/a.bin")" = "PK" ]; then
+              unzip -o -q "$RUNNER_TEMP/a.bin" -d bundle
+            else
+              mv "$RUNNER_TEMP/a.bin" "bundle/$NAME.mp4"
+            fi
+            rm -f "$RUNNER_TEMP/a.bin"
             test -s "bundle/$NAME.mp4"
             src="earlier run $run"
             [ "$run" = "$GITHUB_RUN_ID" ] && src="this run"
