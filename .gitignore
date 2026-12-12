@@ -16,10 +16,10 @@ node_modules/
 /assets/
 
 # Copies made by tools/sync-shared.mjs from bumper-kv (CI runs the sync)
-bumper-acara/assets/
-bumper-pejabat/assets/
-bumper-acara/compositions/wipe.html
-bumper-pejabat/compositions/wipe.html
+/bumper-*/assets/
+!/bumper-kv/assets/
+/bumper-*/compositions/wipe.html
+!/bumper-kv/compositions/wipe.html
 
 # Local outputs
 **/renders/
