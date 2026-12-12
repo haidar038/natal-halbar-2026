@@ -6,8 +6,9 @@
 // Commands
 //   check                         validate every rows.json against its template
 //   list                          print every row key (project/name)
-//   matrix <selector>             plan for a manual run; selector: "all" or comma-separated
-//                                 project/name, project/*, or name
+//   files                         print every row's artifact name, one per line (for the bundle job)
+//   matrix <selector>             plan for a manual run; selector: "all", "none" (bundle only) or
+//                                 comma-separated project/name, project/*, or name
 //   push <before> <after>         plan for a push: only rows the commits affect (see affected())
 //   vars <project> <name> <out>   write the row's variables to a JSON file
 //   verify <project> <mp4>        ffprobe the output against the project's #root (size, fps, duration)
@@ -184,6 +185,7 @@ function affected(before, after) {
 function select(selector) {
   const rows = check();
   if (!selector || selector.trim() === "all") return { reason: "manual: all", rows };
+  if (selector.trim() === "none") return { reason: "manual: none (bundle only)", rows: [] };
   const parts = selector.split(",").map((s) => s.trim()).filter(Boolean);
   const out = new Map();
   for (const part of parts) {
@@ -266,6 +268,9 @@ switch (cmd) {
   case "list":
     check().forEach((r) => console.log(`${r.key}\t${r.file}.mp4`));
     break;
+  case "files":
+    check().forEach((r) => console.log(r.file));
+    break;
   case "matrix":
     emit(select(a));
     break;
@@ -285,5 +290,5 @@ switch (cmd) {
     variant(a, b);
     break;
   default:
-    die("usage: ci-rows.mjs check | list | matrix <selector> | push <before> <after> | vars <project> <name> <out> | verify <project> <mp4> | variant <project> <name>");
+    die("usage: ci-rows.mjs check | list | files | matrix <selector> | push <before> <after> | vars <project> <name> <out> | verify <project> <mp4> | variant <project> <name>");
 }

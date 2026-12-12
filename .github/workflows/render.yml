@@ -4,8 +4,10 @@
 #
 # push to main      renders only the rows the push affects (tools/ci-rows.mjs push); put
 #                   [render all] or [render none] in the commit message to override.
-# workflow_dispatch  renders the rows picked by "rows": all | bumper-acara/* | 07_ramah-tamah,
+# workflow_dispatch  renders the rows picked by "rows": all | none | bumper-acara/* | 07_ramah-tamah,
 #                   bumper-pejabat/02_sambutan-gubernur-malut (comma-separated).
+# bundle            after every run that renders (and every manual run, "none" included), packs the
+#                   newest MP4 of every row into one artifact, "SEMUA BUMPER NATAL HALBAR 2026".
 name: Render bumpers
 on:
   push:
@@ -17,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       rows:
-        description: "Rows to render: all, <project>/*, or row names (comma-separated)"
+        description: "Rows to render: all, none (only rebuild the bundle), <project>/*, or row names (comma-separated)"
         required: true
         default: "all"
 permissions:
@@ -137,3 +139,78 @@ jobs:
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" && echo "deleted older artifact $id"
           done
           echo "kept artifact $KEEP ($NAME)"
+
+  # One download for everything: the newest artifact of every current row (rendered in this run or
+  # an earlier one) goes into a single artifact. Rows no longer in any rows.json are left out.
+  bundle:
+    needs: [prepare, render]
+    if: ${{ !cancelled() && (needs.prepare.outputs.count != '0' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: write # read the row artifacts, delete the older bundles
+    env:
+      BUNDLE: SEMUA BUMPER NATAL HALBAR 2026
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Collect the newest artifact of every row
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p bundle
+          node tools/ci-rows.mjs files > "$RUNNER_TEMP/files.txt"
+          missing=0
+          {
+            echo "### Bundle: $BUNDLE"
+            echo ""
+            echo "| File | Rendered | Source |"
+            echo "| --- | --- | --- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          while IFS= read -r NAME; do
+            [ -n "$NAME" ] || continue
+            art=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" -f name="$NAME" -f per_page=100 \
+              --jq '[.artifacts[] | select(.expired | not)] | sort_by(.created_at) | last // empty | "\(.id) \(.workflow_run.id) \(.created_at)"')
+            if [ -z "$art" ]; then
+              echo "::warning::no artifact for \"$NAME\" (never rendered, failed or expired)"
+              echo "| $NAME.mp4 | **missing** | |" >> "$GITHUB_STEP_SUMMARY"
+              echo "$NAME.mp4" >> bundle/MISSING.txt
+              missing=$((missing + 1))
+              continue
+            fi
+            read -r id run created <<< "$art"
+            curl -sSfL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              -o "$RUNNER_TEMP/a.zip" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip"
+            unzip -o -q "$RUNNER_TEMP/a.zip" -d bundle
+            rm -f "$RUNNER_TEMP/a.zip"
+            test -s "bundle/$NAME.mp4"
+            src="earlier run $run"
+            [ "$run" = "$GITHUB_RUN_ID" ] && src="this run"
+            echo "| $NAME.mp4 | $created | $src |" >> "$GITHUB_STEP_SUMMARY"
+            echo "added $NAME.mp4 (artifact $id, $src)"
+          done < "$RUNNER_TEMP/files.txt"
+          ls -la bundle
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "$(ls bundle/*.mp4 | wc -l) file(s), $missing missing." >> "$GITHUB_STEP_SUMMARY"
+      - id: upload
+        name: Upload the bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.BUNDLE }}
+          path: bundle/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+      - name: Delete older bundles
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEEP: ${{ steps.upload.outputs.artifact-id }}
+        run: |
+          ids=$(gh api --paginate -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" -f name="$BUNDLE" -f per_page=100 \
+            --jq ".artifacts[] | select(.id != $KEEP) | .id")
+          for id in $ids; do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" && echo "deleted older bundle $id"
+          done
