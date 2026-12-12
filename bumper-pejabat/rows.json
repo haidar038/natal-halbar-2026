@@ -18,5 +18,15 @@
       "photo": "assets/photo/sherly-tjoanda.png",
       "badgeTop": 651
     }
+  },
+  {
+    "name": "03_laporan-ketua-panitia",
+    "file": "LAPORAN KETUA PANITIA - ALHENDRI FARA",
+    "vars": {
+      "headline": "Laporan\nKetua Panitia",
+      "name": "Alhendri Fara, S.H., M.H.",
+      "photo": "assets/photo/alhendri-fara.png",
+      "badgeTop": 651
+    }
   }
 ]
