@@ -1,0 +1,535 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "Last Christmas";
+      src: url("assets/fonts/last-christmas/LastChristmas-Bold.otf") format("opentype");
+      font-weight: 700;
+      font-style: normal;
+      font-display: block;
+    }
+    @font-face {
+      font-family: "Public Sans";
+      src: url("assets/fonts/Public_Sans/PublicSans-VariableFont_wght.ttf") format("truetype");
+      font-weight: 100 900;
+      font-style: normal;
+      font-display: block;
+    }
+    @font-face {
+      font-family: "Public Sans";
+      src: url("assets/fonts/Public_Sans/PublicSans-Italic-VariableFont_wght.ttf") format("truetype");
+      font-weight: 100 900;
+      font-style: italic;
+      font-display: block;
+    }
+
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      --verse-color: #f4ff00;
+    }
+    #root .layer {
+      position: absolute;
+      inset: 0;
+    }
+
+    /* Background: #083B08 top-left -> #154815 bottom-right (Figma Frame 1 fill) */
+    #kv-bg {
+      background: linear-gradient(to bottom right, #083b08 0%, #154815 100%);
+    }
+    /* Approximation of the Figma "Frame 2" overlay shader (gold / violet / pink mesh) */
+    #kv-glows {
+      mix-blend-mode: soft-light;
+      overflow: hidden;
+    }
+    .kv-glow {
+      position: absolute;
+      border-radius: 50%;
+    }
+    #kv-glow-gold {
+      left: 380px;
+      top: -420px;
+      width: 1300px;
+      height: 1100px;
+      background: radial-gradient(closest-side, rgba(255, 233, 158, 0.16), rgba(255, 233, 158, 0) 100%);
+    }
+    #kv-glow-violet {
+      left: -420px;
+      top: 220px;
+      width: 1100px;
+      height: 900px;
+      background: radial-gradient(closest-side, rgba(129, 120, 255, 0.55), rgba(129, 120, 255, 0) 100%);
+    }
+    #kv-glow-pink {
+      left: 1380px;
+      top: 260px;
+      width: 1100px;
+      height: 900px;
+      background: radial-gradient(closest-side, rgba(255, 0, 155, 0.45), rgba(255, 0, 155, 0) 100%);
+    }
+    #kv-vignette {
+      background: radial-gradient(ellipse 75% 85% at 50% 45%, rgba(0, 0, 0, 0) 55%, rgba(0, 20, 0, 0.45) 100%);
+    }
+    #kv-fx-back,
+    #kv-fx-front {
+      width: 2048px;
+      height: 768px;
+    }
+
+    /* Top corners (Figma: 798x318 at 0,0 and mirrored at 1250,0) */
+    .kv-corner {
+      position: absolute;
+      top: 0;
+      width: 798px;
+      height: 318px;
+    }
+    #kv-corner-l {
+      left: 0;
+    }
+    #kv-corner-r {
+      left: 1250px;
+    }
+    .kv-corner-inner {
+      position: absolute;
+      inset: 0;
+    }
+    #kv-corner-r .kv-corner-inner {
+      transform: scaleX(-1);
+    }
+    .kv-garland {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 798px;
+      height: 318px;
+      z-index: 2;
+    }
+    .kv-pend {
+      position: absolute;
+      transform-origin: 50% 0%;
+      z-index: 1;
+    }
+    .kv-pend .kv-string {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      width: 1px;
+      margin-left: -0.5px;
+      background: linear-gradient(to bottom, rgba(220, 220, 210, 0.35), rgba(235, 235, 225, 0.8));
+    }
+    .kv-pend img {
+      position: absolute;
+      left: 0;
+      width: 100%;
+    }
+    .kv-pend-silver {
+      left: 228.25px;
+      top: 86px;
+      width: 48.5px;
+      height: 100px;
+    }
+    .kv-pend-silver .kv-string {
+      height: 46.5px;
+    }
+    .kv-pend-silver img {
+      top: 45.5px;
+    }
+    .kv-pend-magenta {
+      left: 334.5px;
+      top: 50px;
+      width: 46px;
+      height: 107px;
+    }
+    .kv-pend-magenta .kv-string {
+      height: 56.5px;
+    }
+    .kv-pend-magenta img {
+      top: 55.5px;
+    }
+    .kv-pend-champagne {
+      left: 110px;
+      top: 167.5px;
+      width: 51.5px;
+      height: 107.5px;
+    }
+    .kv-pend-champagne .kv-string {
+      height: 51px;
+    }
+    .kv-pend-champagne img {
+      top: 50px;
+    }
+
+    /* Christmas trees (Figma: 516x865 at 1702,0 and mirrored at -170,0; bottom crops off-frame) */
+    .kv-tree {
+      position: absolute;
+      top: 0;
+      width: 516px;
+      height: 865px;
+    }
+    #kv-tree-l {
+      left: -170px;
+    }
+    #kv-tree-r {
+      left: 1702px;
+    }
+    .kv-tree-sway {
+      position: absolute;
+      inset: 0;
+      transform-origin: 50% 100%;
+    }
+    .kv-tree img {
+      position: absolute;
+      inset: 0;
+      width: 516px;
+      height: 865px;
+    }
+    #kv-tree-l img {
+      transform: scaleX(-1);
+    }
+
+    /* Logos (Figma: 917,48 96x110 and 1037,48 94x110) */
+    #kv-logo-malut {
+      position: absolute;
+      left: 917px;
+      top: 48px;
+      width: 96px;
+      height: 110px;
+    }
+    #kv-logo-halbar {
+      position: absolute;
+      left: 1037px;
+      top: 48px;
+      width: 94px;
+      height: 110px;
+    }
+
+    /* Headline (Figma: 128px, centred, top 206) */
+    .kv-headline {
+      position: absolute;
+      left: 0;
+      width: 2048px;
+      top: 206px;
+      text-align: center;
+      font-family: "Last Christmas", cursive;
+      font-weight: 700;
+      font-size: 128px;
+      line-height: 153.6px;
+      white-space: nowrap;
+    }
+    #kv-headline {
+      color: #ffffff;
+      text-shadow: 0 4px 18px rgba(0, 30, 0, 0.35);
+    }
+    #kv-shine {
+      color: transparent;
+      background-image: linear-gradient(
+        104deg,
+        rgba(255, 214, 110, 0) 0%,
+        rgba(255, 214, 110, 0) 41%,
+        rgba(255, 214, 110, 0.55) 45%,
+        rgba(255, 236, 170, 0.95) 48.5%,
+        rgba(255, 250, 228, 1) 50%,
+        rgba(255, 222, 130, 0.95) 51.5%,
+        rgba(232, 178, 60, 0.55) 55%,
+        rgba(232, 178, 60, 0) 59%,
+        rgba(232, 178, 60, 0) 100%
+      );
+      background-size: 300% 100%;
+      background-repeat: no-repeat;
+      background-position: 100% 0%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      filter: drop-shadow(0 0 14px rgba(255, 205, 100, 0.55));
+    }
+
+    /* Body copy: Public Sans replaces Satoshi */
+    .kv-body {
+      position: absolute;
+      left: 0;
+      width: 2048px;
+      text-align: center;
+      font-family: "Public Sans", sans-serif;
+      font-size: 40px;
+      line-height: 54px;
+      white-space: pre;
+    }
+    /* "Oleh:" block (Figma: 40px / 54px, 700, centred, top 384, 4 lines) */
+    #kv-body {
+      top: 384px;
+      font-weight: 700;
+      color: #ffffff;
+      text-shadow: 0 3px 12px rgba(0, 30, 0, 0.3);
+    }
+
+    /* Pine branch under the copy (Figma: 932,624 184x96) */
+    #kv-pine {
+      position: absolute;
+      left: 932px;
+      top: 624px;
+      width: 184px;
+      height: 96px;
+      transform-origin: 50% 30%;
+    }
+  </style>
+
+  <div
+    id="root"
+    data-composition-id="lilin"
+    data-width="2048"
+    data-height="768"
+    data-layout-allow-overlap
+    data-composition-variables='[
+      {"id":"headline","type":"string","label":"Headline","default":"Penyalaan Lilin Natal"},
+      {"id":"body","type":"string","label":"Oleh","default":"Oleh:\nGubernur Maluku Utara, Bupati Halmahera Barat,\nKetua PKK Halmahera Barat, Ketua Sinode GMIH, Ketua Panitia,\nMasyarakat Halmahera Barat"}
+    ]'
+  >
+    <div id="kv-bg" class="layer"></div>
+    <div id="kv-glows" class="layer" data-layout-ignore>
+      <div id="kv-glow-gold" class="kv-glow"></div>
+      <div id="kv-glow-violet" class="kv-glow"></div>
+      <div id="kv-glow-pink" class="kv-glow"></div>
+    </div>
+    <div id="kv-vignette" class="layer"></div>
+    <canvas id="kv-fx-back" class="layer" width="2048" height="768" data-layout-ignore></canvas>
+
+    <div id="kv-corner-l" class="kv-corner" data-layout-allow-overflow>
+      <div class="kv-corner-inner">
+        <div id="kv-pend-l1" class="kv-pend kv-pend-silver">
+          <div class="kv-string"></div>
+          <img src="assets/prepared/orn-silver.png" alt="" />
+        </div>
+        <div id="kv-pend-l2" class="kv-pend kv-pend-magenta">
+          <div class="kv-string"></div>
+          <img src="assets/prepared/orn-magenta.png" alt="" />
+        </div>
+        <div id="kv-pend-l3" class="kv-pend kv-pend-champagne">
+          <div class="kv-string"></div>
+          <img src="assets/prepared/orn-champagne.png" alt="" />
+        </div>
+        <img class="kv-garland" src="assets/prepared/corner-garland.png" alt="" />
+      </div>
+    </div>
+    <div id="kv-corner-r" class="kv-corner" data-layout-allow-overflow>
+      <div class="kv-corner-inner">
+        <div id="kv-pend-r1" class="kv-pend kv-pend-silver">
+          <div class="kv-string"></div>
+          <img src="assets/prepared/orn-silver.png" alt="" />
+        </div>
+        <div id="kv-pend-r2" class="kv-pend kv-pend-magenta">
+          <div class="kv-string"></div>
+          <img src="assets/prepared/orn-magenta.png" alt="" />
+        </div>
+        <div id="kv-pend-r3" class="kv-pend kv-pend-champagne">
+          <div class="kv-string"></div>
+          <img src="assets/prepared/orn-champagne.png" alt="" />
+        </div>
+        <img class="kv-garland" src="assets/prepared/corner-garland.png" alt="" />
+      </div>
+    </div>
+
+    <div id="kv-tree-l" class="kv-tree" data-layout-allow-overflow>
+      <div class="kv-tree-sway"><img src="assets/prepared/christmas-tree.png" alt="" /></div>
+    </div>
+    <div id="kv-tree-r" class="kv-tree" data-layout-allow-overflow>
+      <div class="kv-tree-sway"><img src="assets/prepared/christmas-tree.png" alt="" /></div>
+    </div>
+
+    <img id="kv-logo-malut" src="assets/Coat_of_arms_of_North_Maluku.svg" alt="Lambang Provinsi Maluku Utara" />
+    <img id="kv-logo-halbar" src="assets/prepared/logo-halbar.png" alt="Lambang Kabupaten Halmahera Barat" />
+
+    <div id="kv-headline" class="kv-headline" data-var-text="headline">Penyalaan Lilin Natal</div>
+    <div id="kv-shine" class="kv-headline" data-var-text="headline" aria-hidden="true" data-layout-allow-occlusion>Penyalaan Lilin Natal</div>
+
+    <div id="kv-body" class="kv-body" data-var-text="body">Oleh:
+Gubernur Maluku Utara, Bupati Halmahera Barat,
+Ketua PKK Halmahera Barat, Ketua Sinode GMIH, Ketua Panitia,
+Masyarakat Halmahera Barat</div>
+
+    <img id="kv-pine" src="assets/prepared/pine-branch.png" alt="" />
+
+    <canvas id="kv-fx-front" class="layer" width="2048" height="768" data-layout-ignore></canvas>
+  </div>
+
+  <script>
+    (function () {
+      const LOOP = 60;
+      const W = 2048;
+      const H = 768;
+      const TAU = Math.PI * 2;
+
+      // ---------- seeded particles (deterministic) ----------
+      function rng(seed) {
+        let a = seed >>> 0;
+        return function () {
+          a = (a + 0x6d2b79f5) >>> 0;
+          let t = a;
+          t = Math.imul(t ^ (t >>> 15), t | 1);
+          t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+      const pick = (r, arr) => arr[Math.floor(r() * arr.length) % arr.length];
+      // Every period divides 60 s so the whole field repeats exactly at the loop point.
+      const r = rng(2026);
+      const backSnow = [];
+      for (let i = 0; i < 120; i++) {
+        backSnow.push({
+          x: r() * W, ph: r(), fall: pick(r, [12, 15, 20, 30]), sway: pick(r, [5, 6, 10, 12]),
+          sph: r(), amp: 6 + r() * 16, size: 0.9 + r() * 1.7, a: 0.22 + r() * 0.38,
+        });
+      }
+      const frontSnow = [];
+      for (let i = 0; i < 26; i++) {
+        frontSnow.push({
+          x: r() * W, ph: r(), fall: pick(r, [6, 10, 12]), sway: pick(r, [4, 5, 6]),
+          sph: r(), amp: 10 + r() * 22, size: 2.2 + r() * 2.4, a: 0.35 + r() * 0.35,
+        });
+      }
+      const bokeh = [];
+      for (let i = 0; i < 18; i++) {
+        bokeh.push({
+          x: r() * W, ph: r(), rad: 16 + r() * 46, pulse: pick(r, [6, 10, 12, 15]), pph: r(),
+          a: 0.04 + r() * 0.07, warm: r() < 0.75, drift: pick(r, [30, 60]),
+        });
+      }
+      // Twinkles: the garland's own sparkles (left corner, mirrored on the right) + headline glints.
+      const garlandStars = [[17, 22], [147, 20], [212, 31], [100, 89], [25, 127], [30, 215], [302, 26], [287, 72], [412, 19], [550, 67], [677, 29]];
+      const twinkles = [];
+      garlandStars.forEach(([x, y]) => {
+        twinkles.push({ x, y, s: 9 + r() * 7, p: pick(r, [3, 4, 5, 6]), ph: r() });
+        twinkles.push({ x: W - x, y, s: 9 + r() * 7, p: pick(r, [3, 4, 5, 6]), ph: r() });
+      });
+      [[540, 250], [800, 262], [1210, 244], [1540, 262], [470, 410], [1600, 470]].forEach(([x, y]) => {
+        twinkles.push({ x, y, s: 11 + r() * 6, p: pick(r, [4, 5, 6]), ph: r() });
+      });
+      // Tree lights: seeded points inside each tree's cone (apex ~ (1965,130) on the right, mirrored left).
+      for (let i = 0; i < 16; i++) {
+        const y = 190 + r() * 540;
+        const half = ((y - 130) / 640) * 250;
+        const dx = (r() * 2 - 1) * half;
+        const s = 6 + r() * 5;
+        const p = pick(r, [2, 3, 4, 5]);
+        twinkles.push({ x: Math.min(2040, 1965 + dx), y, s, p, ph: r() });
+        twinkles.push({ x: Math.max(8, W - 1965 - dx), y: y + (r() - 0.5) * 40, s, p, ph: r() });
+      }
+
+      const back = document.getElementById("kv-fx-back").getContext("2d");
+      const front = document.getElementById("kv-fx-front").getContext("2d");
+      const frac = (v) => v - Math.floor(v);
+
+      function flake(ctx, x, y, s, a) {
+        const g = ctx.createRadialGradient(x, y, 0, x, y, s * 2.2);
+        g.addColorStop(0, "rgba(255,255,255," + a + ")");
+        g.addColorStop(0.45, "rgba(255,255,255," + a * 0.55 + ")");
+        g.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, s * 2.2, 0, TAU);
+        ctx.fill();
+      }
+      function star(ctx, x, y, s, k) {
+        if (k <= 0.01) return;
+        const glow = ctx.createRadialGradient(x, y, 0, x, y, s * 1.6);
+        glow.addColorStop(0, "rgba(255,240,190," + 0.75 * k + ")");
+        glow.addColorStop(1, "rgba(255,210,120,0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(x, y, s * 1.6, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = "rgba(255,250,230," + k + ")";
+        const L = s * (0.6 + 0.6 * k);
+        const w = s * 0.11;
+        ctx.beginPath();
+        ctx.moveTo(x, y - L); ctx.lineTo(x + w, y - w); ctx.lineTo(x + L, y); ctx.lineTo(x + w, y + w);
+        ctx.lineTo(x, y + L); ctx.lineTo(x - w, y + w); ctx.lineTo(x - L, y); ctx.lineTo(x - w, y - w);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      function draw(t) {
+        back.clearRect(0, 0, W, H);
+        front.clearRect(0, 0, W, H);
+        bokeh.forEach((b) => {
+          const span = H + b.rad * 2;
+          const y = H + b.rad - frac(t / b.drift + b.ph) * span;
+          const x = b.x + Math.sin(TAU * (t / b.drift + b.ph)) * 30;
+          const a = b.a * (0.55 + 0.45 * Math.sin(TAU * (t / b.pulse + b.pph)));
+          const c = b.warm ? "255,214,140" : "255,170,190";
+          const g = back.createRadialGradient(x, y, b.rad * 0.2, x, y, b.rad);
+          g.addColorStop(0, "rgba(" + c + "," + a + ")");
+          g.addColorStop(0.8, "rgba(" + c + "," + a * 0.7 + ")");
+          g.addColorStop(1, "rgba(" + c + ",0)");
+          back.fillStyle = g;
+          back.beginPath();
+          back.arc(x, y, b.rad, 0, TAU);
+          back.fill();
+        });
+        backSnow.forEach((f) => {
+          const y = frac(t / f.fall + f.ph) * (H + 40) - 20;
+          const x = f.x + Math.sin(TAU * (t / f.sway + f.sph)) * f.amp;
+          flake(back, x, y, f.size, f.a);
+        });
+        frontSnow.forEach((f) => {
+          const y = frac(t / f.fall + f.ph) * (H + 60) - 30;
+          const x = f.x + Math.sin(TAU * (t / f.sway + f.sph)) * f.amp;
+          flake(front, x, y, f.size, f.a);
+        });
+        twinkles.forEach((s) => {
+          const k = Math.pow(Math.max(0, Math.sin(TAU * (t / s.p + s.ph))), 6);
+          star(front, s.x, s.y, s.s, k);
+        });
+      }
+
+      // ---------- timeline ----------
+      const tl = gsap.timeline({ paused: true });
+      const clock = { t: 0 };
+      tl.fromTo(clock, { t: 0 }, { t: LOOP, duration: LOOP, ease: "none", onUpdate: () => draw(clock.t) }, 0);
+
+      // Entrance, played underneath the grid reveal (0 - 2.6 s). Hidden at the loop seam.
+      tl.fromTo("#kv-fx-back, #kv-fx-front", { opacity: 0 }, { opacity: 1, duration: 1.2, ease: "sine.out" }, 0);
+      tl.fromTo("#kv-corner-l", { y: -90, opacity: 0 }, { y: 0, opacity: 1, duration: 1.4, ease: "power3.out" }, 0.1);
+      tl.fromTo("#kv-corner-r", { y: -90, opacity: 0 }, { y: 0, opacity: 1, duration: 1.4, ease: "power3.out" }, 0.22);
+      tl.fromTo("#kv-tree-l", { x: -140, opacity: 0 }, { x: 0, opacity: 1, duration: 1.5, ease: "power3.out" }, 0.2);
+      tl.fromTo("#kv-tree-r", { x: 140, opacity: 0 }, { x: 0, opacity: 1, duration: 1.5, ease: "power3.out" }, 0.3);
+      tl.fromTo("#kv-logo-malut, #kv-logo-halbar", { scale: 0.75, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.9, ease: "power3.out", stagger: 0.1 }, 0.45);
+      tl.fromTo("#kv-headline", { y: 26, opacity: 0, filter: "blur(14px)" }, { y: 0, opacity: 1, filter: "blur(0px)", duration: 1.3, ease: "power3.out" }, 0.6);
+      tl.fromTo("#kv-body", { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 1.0, ease: "power3.out" }, 1.05);
+      tl.fromTo("#kv-pine", { y: 30, scale: 0.88, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 1.1, ease: "power3.out" }, 1.35);
+
+      // Ornament swing: half-periods divide 60 s evenly, so each ends where it began.
+      function swing(sel, amp, period, at) {
+        const half = period / 2;
+        tl.fromTo(sel, { rotation: -amp }, { rotation: amp, duration: half, ease: "sine.inOut", yoyo: true, repeat: Math.round(LOOP / half) - 1 }, at || 0);
+      }
+      swing("#kv-pend-l1", 3.0, 4);
+      swing("#kv-pend-l2", 2.4, 5);
+      swing("#kv-pend-l3", 3.4, 6);
+      swing("#kv-pend-r1", 2.8, 5);
+      swing("#kv-pend-r2", 3.2, 6);
+      swing("#kv-pend-r3", 2.6, 4);
+      // Trees: slow breeze from the base, opposite phase left/right.
+      swing("#kv-tree-l .kv-tree-sway", 0.6, 12);
+      swing("#kv-tree-r .kv-tree-sway", -0.6, 12);
+
+      // Background glow drift (Figma overlay shader stand-in), closed loops over 60 s.
+      function drift(sel, prop, amp, period) {
+        const half = period / 2;
+        tl.fromTo(sel, { [prop]: -amp }, { [prop]: amp, duration: half, ease: "sine.inOut", yoyo: true, repeat: Math.round(LOOP / half) - 1 }, 0);
+      }
+      drift("#kv-glow-gold", "x", 180, 20);
+      drift("#kv-glow-gold", "y", 50, 30);
+      drift("#kv-glow-violet", "x", 140, 30);
+      drift("#kv-glow-violet", "y", 70, 20);
+      drift("#kv-glow-pink", "x", 160, 20);
+      drift("#kv-glow-pink", "y", 60, 30);
+
+      // Gold shimmer across the headline: 3 passes, every 20 s.
+      [10, 30, 50].forEach((at) => {
+        tl.fromTo("#kv-shine", { backgroundPosition: "100% 0%" }, { backgroundPosition: "0% 0%", duration: 1.9, ease: "sine.inOut", immediateRender: false }, at);
+      });
+
+      draw(0);
+      window.__timelines["lilin"] = tl;
+    })();
+  </script>
+</template>
